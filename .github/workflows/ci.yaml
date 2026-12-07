@@ -4,6 +4,18 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The status site marks a result older than 48 hours as stale, so a main that
+  # does not move still needs a fresh run. Publishing happens only on the head
+  # of main (status-publish checks the ref and the SHA).
+  schedule:
+    - cron: "17 3 * * *"
+
+# A running run is never cancelled, but a run waiting in the same group is
+# replaced by a newer one, and push and schedule runs share the group. The
+# newest main run always runs, which is the one the status site compares with
+# the head of main (docs/ux/55 §3.2 of mc-compose).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
 
 permissions:
   contents: read
@@ -79,3 +91,36 @@ jobs:
           name: coverage
           path: coverage/
           retention-days: 7
+
+  # Publishing is a separate job so that the write token never reaches the
+  # install, build and test steps, which run code from the pull request. It
+  # runs only on the head of main (push or schedule); status-publish checks the
+  # ref and the SHA again before it touches the release.
+  status:
+    needs: ci
+    if: ${{ github.ref == 'refs/heads/main' && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No ledger row is reported yet. A row is reported only when its audit
+      # status in completion-criteria.md of mc-compose is `implemented` and the
+      # host E2E column of parity-ledger-plan.md is `N/A`; every mx-redstone row
+      # still has a host E2E, which DoD-1 requires alongside the package test. An
+      # empty `checks` still publishes, so the (mx-redstone, ci) source the status
+      # site expects is present rather than missing.
+      - name: Write status checks
+        run: echo '[]' > status-checks.json
+
+      - name: Publish status
+        uses: nerima-games/mc-compose/.github/actions/status-publish@cae54a6f4d54f2f2ac30c44508d6259a02f12f28
+        with:
+          workflow: ci
+          checks-file: status-checks.json
