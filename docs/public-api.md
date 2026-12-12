@@ -156,6 +156,7 @@ kernel から import した消費者は `makeRedstoneStages` の戻り値に対�
 | --- | --- | --- |
 | `RedstoneWorldRuntime` | **契約** | Effect service tag |
 | `RedstoneWorldRuntimeLayer` | **契約** | runtime port の Layer |
+| `observeActuatorPower` / `RedstoneWorldRuntimeStateError` | **契約** | runtime、dimension、位置を受け、直近の power tick の判定を `Effect<Option<boolean>, RedstoneWorldRuntimeStateError>` で返す。hopper は `enabled === false` または給電時に `true`、dispenser は給電時に `true`。対象が存在しないか別種のときは `None`。未登録 runtime は失敗する |
 | `RedstoneWorldRuntimeService` | **契約** | dimension snapshot の置換、ボタン入力、5 event queue の drain と、失敗時の batch 復元 |
 | `RedstoneWorldSnapshot` / `RedstoneComponentSnapshot` / `RedstonePosition` | **契約** | compose/gameplay 型に依存しない意味型 |
 | `LampTransition` / `PoweredComponentKind` / `PoweredComponentTransition` / `PoweredPistonTransition` / `TriggeredComponentKind` / `HopperTransferEvent` / `RedstoneTriggerEvent` | **契約** | host が world write や action に変換する runtime event。`HopperTransferEvent`は`elapsedRedstoneTicks`と`powered`を持つ |

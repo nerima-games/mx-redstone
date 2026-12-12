@@ -29,6 +29,7 @@
 export {
   RedstoneWorldRuntime,
   RedstoneWorldRuntimeLayer,
+  observeActuatorPower,
 } from './application/world-runtime.js'
 export type {
   LampTransition,
@@ -40,6 +41,7 @@ export type {
   RedstonePosition,
   RedstoneTriggerEvent,
   RedstoneWorldRuntimeService,
+  RedstoneWorldRuntimeStateError,
   RedstoneWorldSnapshot,
   TriggeredComponentKind,
 } from './application/world-runtime.js'

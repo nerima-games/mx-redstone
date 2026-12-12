@@ -115,6 +115,7 @@ describe('public API surface', () => {
         'makeRuntimeRedstoneStages',
         'RedstoneWorldRuntime',
         'RedstoneWorldRuntimeLayer',
+        'observeActuatorPower',
         'REDSTONE_STAGE_IDS',
         'UPSTREAM_STAGE_IDS',
         // the host boundary: a host builds a snapshot through
