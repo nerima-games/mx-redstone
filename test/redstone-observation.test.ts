@@ -8,7 +8,8 @@ import {
   type StageRegistration,
 } from '@nerima-games/mc-kernel'
 import { runStagesForTicks, type RunStagesForTicksFailure } from '@nerima-games/mc-sim'
-import { Effect, Ref, Schema } from 'effect'
+import { Effect, Option, Ref, Schema } from 'effect'
+import { observeActuatorPower } from '../src/index'
 import {
   RedstoneWorldRuntime,
   RedstoneWorldRuntimeLayer,
@@ -177,6 +178,46 @@ const containsReference = (
   }
   return Object.values(value).some((nested) => containsReference(nested, references, seen))
 }
+
+describe('observeActuatorPower', () => {
+  it.effect('reports actuator conditions across power changes and dimensions', () =>
+    runtimeProgram((runtime, stages) => Effect.gen(function* () {
+      const overworld = dimensionId('overworld')
+      const nether = dimensionId('nether')
+      const actuator = blockPosition(1)
+      for (const kind of ['hopper', 'dispenser'] as const) {
+        for (const active of [false, true, false]) {
+          yield* runtime.syncSnapshot(snapshot('overworld', [
+            component(0, 'lever', { active }),
+            component(1, kind),
+          ]))
+          yield* runtime.syncSnapshot(snapshot('nether', [component(1, kind)]))
+          yield* runPowerTick(stages)
+          expect(yield* observeActuatorPower(runtime, overworld, actuator)).toStrictEqual(Option.some(active))
+          expect(yield* observeActuatorPower(runtime, nether, actuator)).toStrictEqual(Option.some(false))
+          expect(yield* observeActuatorPower(runtime, overworld, blockPosition(0))).toStrictEqual(Option.none())
+          expect(yield* observeActuatorPower(runtime, overworld, blockPosition(99))).toStrictEqual(Option.none())
+          expect(yield* observeActuatorPower(runtime, dimensionId('end'), actuator)).toStrictEqual(Option.none())
+        }
+      }
+      for (const kind of ['hopper', 'dispenser'] as const) {
+        for (const active of [false, true, false]) {
+          yield* runtime.syncSnapshot(snapshot('overworld', [
+            component(0, 'lever', { active, strongPowerTo: blockPosition(1) }),
+            component(2, kind),
+          ]), { isRedstoneConductiveAt: (position) => position.x === 1 && position.y === 0 && position.z === 0 })
+          yield* runPowerTick(stages)
+          expect(yield* observeActuatorPower(runtime, overworld, blockPosition(2))).toStrictEqual(Option.some(active))
+        }
+      }
+      yield* runtime.syncSnapshot(snapshot('overworld', [component(1, 'hopper', { enabled: false })]))
+      yield* runPowerTick(stages)
+      expect(yield* observeActuatorPower(runtime, overworld, actuator)).toStrictEqual(Option.some(true))
+      const events = yield* runtime.drainHopperTransferEvents
+      expect(events.at(-1)?.powered).toBe(true)
+    })),
+  )
+})
 
 describe('observeRedstoneFrame', () => {
   it.effect('returns dimensioned cells with dynamic timers and current wire power', () =>

@@ -1581,6 +1581,9 @@ export const collectTriggerEvents = (state: RedstoneWorldState): Effect.Effect<v
     }
   })
 
+const hopperPowered = (component: RedstoneComponentSnapshot, circuit: CircuitReadout, nodeId: PositionKey): boolean =>
+  component.enabled === false || isPowered(circuit.board, circuit.power, { context: circuit.powerReadContext, key: nodeId })
+
 const computeHopperTransfers = (
   circuit: CircuitReadout,
   entries: NonEmptyReadonlyArray<SnapshotEntry>,
@@ -1590,8 +1593,7 @@ const computeHopperTransfers = (
     dimension,
     elapsedRedstoneTicks,
     position: copyPosition(component.position),
-    powered: component.enabled === false
-      || isPowered(circuit.board, circuit.power, { context: circuit.powerReadContext, key: nodeId }),
+    powered: hopperPowered(component, circuit, nodeId),
   }] as const
   const [first, ...rest] = entries
   return [eventFor(first), ...rest.map(eventFor)]
@@ -1746,6 +1748,26 @@ export const redstoneWorldStateFor = (
   }
   return Effect.succeed(state)
 }
+
+/** Reads the current actuator condition after the latest power tick; missing or other components return None. */
+export const observeActuatorPower = (
+  runtime: RedstoneWorldRuntimeService,
+  dimension: DimensionId,
+  position: RedstonePosition,
+): Effect.Effect<Option.Option<boolean>, RedstoneWorldRuntimeStateError> => Effect.gen(function* observeActuatorPowerGenerator() {
+  const state = yield* redstoneWorldStateFor(runtime)
+  const dimensions = yield* Ref.get(state.dimensions)
+  const nodeId = redstoneNodeId(dimension, position)
+  const component = dimensions.get(dimension)?.get(nodeId)
+  if (component?.kind !== 'hopper' && component?.kind !== 'dispenser') {
+    return Option.none()
+  }
+  const circuit = yield* circuitReadoutFor(state)
+  if (component.kind === 'hopper') {
+    return Option.some(hopperPowered(component, circuit, nodeId))
+  }
+  return Option.some(isPowered(circuit.board, circuit.power, { context: circuit.powerReadContext, key: nodeId }))
+})
 
 const enableObservationRecorder = (
   state: RedstoneWorldState,
