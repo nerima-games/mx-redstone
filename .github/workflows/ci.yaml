@@ -141,7 +141,7 @@ jobs:
         run: echo '[]' > status-checks.json
 
       - name: Publish status
-        uses: nerima-games/mc-compose/.github/actions/status-publish@cae54a6f4d54f2f2ac30c44508d6259a02f12f28
+        uses: nerima-games/mc-compose/.github/actions/status-publish@0a6348f577619718b0ce142a918dde240db6dc1c
         with:
           workflow: ci
           checks-file: status-checks.json
