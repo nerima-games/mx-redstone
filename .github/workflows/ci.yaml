@@ -153,7 +153,7 @@ jobs:
           jq --argjson counts "${STATUS_CHECKS:-[]}" '. + $counts' status-checks.json > status-checks.merged.json
           mv status-checks.merged.json status-checks.json
       - name: Publish status
-        uses: nerima-games/mc-compose/.github/actions/status-publish@cae54a6f4d54f2f2ac30c44508d6259a02f12f28
+        uses: nerima-games/mc-compose/.github/actions/status-publish@6ebd5e07cd7b9c265a1ec117fc68fbcb81547b50
         with:
           workflow: ci
           checks-file: status-checks.json
