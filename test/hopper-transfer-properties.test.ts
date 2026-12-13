@@ -404,6 +404,38 @@ const makeHopperTransferScenario = (
   })
 
 describe('HopperService transfer properties', () => {
+  it.effect('transfers one item every eight ticks and never while powered', () =>
+    Effect.gen(function* () {
+      const scenario = yield* makeHopperTransferScenario(4)
+      const expected = [
+        [false, 3, 1],
+        [false, 3, 1], [false, 3, 1], [false, 3, 1], [false, 3, 1],
+        [false, 3, 1], [false, 3, 1], [false, 3, 1],
+        [false, 2, 2],
+        [true, 2, 2], [true, 2, 2], [true, 2, 2], [true, 2, 2],
+        [true, 2, 2], [true, 2, 2], [true, 2, 2], [true, 2, 2],
+        [false, 1, 3],
+      ] as const
+
+      for (const [powered, sourceCount, destinationCount] of expected) {
+        const plan = yield* scenario.hopper.planTransferTick(
+          yield* scenario.makeTransferTickPlanSnapshot(),
+          Schema.decodeUnknownSync(HopperElapsedTicksSchema, strictDecode)(1),
+          powered,
+        )
+        if (plan.changes.length > 0 || plan.blockEdits !== undefined) {
+          const request = yield* Effect.fromResult(mergeWorldCommitPlans([plan]))
+          yield* scenario.coordinator.commit(request)
+        }
+        const snapshot = yield* scenario.snapshotStorage()
+        const source = snapshot.containers.find(({ id }) => id === worldContainerIdAt(HOPPER_ADDRESS))
+        const destination = snapshot.containers.find(({ id }) => id === worldContainerIdAt(CHEST_ADDRESS))
+        expect(source?.slots[0]?.count).toBe(sourceCount)
+        expect(destination?.slots[0]?.count).toBe(destinationCount)
+      }
+    }),
+  )
+
   it.effect('matches the Java Edition hopper cooldown while powered ticks reduce it without transferring', () =>
     Effect.sync(() => {
       expect(VANILLA_HOPPER_CADENCE_FIXTURE).toMatchObject({
