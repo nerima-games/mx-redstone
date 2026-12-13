@@ -48,6 +48,8 @@ jobs:
           public-api-baseline: .ast-grep/public-api-baseline.json
 
   ci:
+    outputs:
+      status_checks: ${{ steps.suite-count.outputs.status_checks }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -95,7 +97,11 @@ jobs:
           fi
 
       - name: Coverage
-        run: nix develop --command pnpm test:coverage
+        run: nix develop --command pnpm test:coverage --reporter=json --outputFile=vitest-report.json
+
+      - name: Count unit tests
+        id: suite-count
+        run: nix develop --command pnpm exec tsx scripts/status/suite-count.ts mx-redstone vitest-report.json >> "$GITHUB_OUTPUT"
 
       - name: Verify package boundary
         env:
@@ -140,6 +146,12 @@ jobs:
       - name: Write status checks
         run: echo '[]' > status-checks.json
 
+      - name: Add unit test count checks
+        env:
+          STATUS_CHECKS: ${{ needs.ci.outputs.status_checks }}
+        run: |
+          jq --argjson counts "${STATUS_CHECKS:-[]}" '. + $counts' status-checks.json > status-checks.merged.json
+          mv status-checks.merged.json status-checks.json
       - name: Publish status
         uses: nerima-games/mc-compose/.github/actions/status-publish@cae54a6f4d54f2f2ac30c44508d6259a02f12f28
         with:
