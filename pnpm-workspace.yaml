@@ -9,9 +9,10 @@ overrides:
   # Patch audit findings while keeping the pinned Vitest and Effect versions.
   '@vitest/mocker': 4.1.12
   launch-editor: 2.14.2
+  semver: '>=7.8.6'
   shell-quote: 1.11.0
   source-map-js: 1.2.2
-  vite: 8.3.5
+  vite: 8.3.8
 minimumReleaseAgeExclude:
   - '@nerima-games/mc-kernel@0.2.8 || 0.2.17 || 0.5.1 || 0.7.0 || 0.11.0 || 0.12.0 || 0.14.0 || 0.15.0 || 0.17.0'
   - '@nerima-games/mc-sim@0.1.24 || 0.1.39 || 0.4.1 || 0.4.2 || 0.5.0 || 0.6.0 || 0.7.0 || 0.7.1 || 0.9.0 || 0.10.0 || 0.11.0 || 0.11.1'
