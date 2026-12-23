@@ -30,6 +30,7 @@ export {
   RedstoneWorldRuntime,
   RedstoneWorldRuntimeLayer,
   observeActuatorPower,
+  observeSignalLevel,
 } from './application/world-runtime.js'
 export type {
   LampTransition,

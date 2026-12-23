@@ -1962,6 +1962,24 @@ export const drivenPowerAt = (
 }
 
 /**
+ * The signal level of the component in a cell. A component that conducts (wire
+ * and every source) holds its own level in `power`; any other component holds
+ * none that means anything, so it reports what is driving it.
+ */
+export const signalLevelAt = (
+  board: CircuitBoard,
+  power: PowerMap,
+  input: PowerReadInput,
+): PowerLevel => {
+  const { key } = powerReadInputFor(input)
+  const kind = board.components.get(key)?.kind
+  if (kind && CONDUCTS_POWER.has(kind)) {
+    return powerAt(power, key)
+  }
+  return drivenPowerAt(board, power, input)
+}
+
+/**
  * A lamp is lit when a cell that DRIVES it carries power.
  *
  * The kind check is not redundant with `drivenPowerAt`: a wire in the middle of
