@@ -1770,6 +1770,17 @@ export const observeActuatorPower = (
   return Option.some(isPowered(circuit.board, circuit.power, { context: circuit.powerReadContext, key: nodeId }))
 })
 
+/** A door reports the stronger of its two halves, matching `isPoweredEntry`. */
+const entrySignalLevel = (entry: SnapshotEntry, circuit: CircuitReadout): PowerLevel => {
+  const { component, dimension, nodeId } = entry
+  const levelAt = (key: PositionKey): PowerLevel =>
+    signalLevelAt(circuit.board, circuit.power, { context: circuit.powerReadContext, key })
+  if (!component.otherHalf) {
+    return levelAt(nodeId)
+  }
+  return Math.max(levelAt(nodeId), levelAt(redstoneNodeId(dimension, component.otherHalf)))
+}
+
 /**
  * Reads the signal level (0-15) of the component at a position as of the last
  * power tick, or `None` when the synced snapshot has no component there.
@@ -1791,12 +1802,7 @@ export const observeSignalLevel = (
     return Option.none()
   }
   const circuit = yield* circuitReadoutFor(state)
-  const levelAt = (key: PositionKey): PowerLevel =>
-    signalLevelAt(circuit.board, circuit.power, { context: circuit.powerReadContext, key })
-  if (!component.otherHalf) {
-    return Option.some(levelAt(nodeId))
-  }
-  return Option.some(Math.max(levelAt(nodeId), levelAt(redstoneNodeId(dimension, component.otherHalf))))
+  return Option.some(entrySignalLevel({ component, dimension, nodeId }, circuit))
 })
 
 const enableObservationRecorder = (
