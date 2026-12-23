@@ -9,7 +9,7 @@ import {
 } from '@nerima-games/mc-kernel'
 import { runStagesForTicks, type RunStagesForTicksFailure } from '@nerima-games/mc-sim'
 import { Effect, Option, Ref, Schema } from 'effect'
-import { observeActuatorPower } from '../src/index'
+import { observeActuatorPower, observeSignalLevel } from '../src/index'
 import {
   RedstoneWorldRuntime,
   RedstoneWorldRuntimeLayer,
@@ -215,6 +215,57 @@ describe('observeActuatorPower', () => {
       expect(yield* observeActuatorPower(runtime, overworld, actuator)).toStrictEqual(Option.some(true))
       const events = yield* runtime.drainHopperTransferEvents
       expect(events.at(-1)?.powered).toBe(true)
+    })),
+  )
+})
+
+describe('observeSignalLevel', () => {
+  it.effect('reads wire attenuation, comparator output and the level driving a receiver', () =>
+    runtimeProgram((runtime, stages) => Effect.gen(function* () {
+      const overworld = dimensionId('overworld')
+      const levelAt = (position: BlockPosition) => observeSignalLevel(runtime, overworld, position)
+      yield* runtime.syncSnapshot(snapshot('overworld', [
+        component(0, 'lever', { active: true }),
+        ...Array.from({ length: 16 }, (_, index) => component(index + 1, 'wire')),
+        component(17, 'lamp'),
+        componentAt(blockPosition(0, 0, 2), 'comparator', {
+          containerSignal: 7,
+          outputTo: blockPosition(1, 0, 2),
+        }),
+        componentAt(blockPosition(1, 0, 2), 'wire'),
+        componentAt(blockPosition(2, 0, 2), 'lamp'),
+      ]))
+      expect(yield* levelAt(blockPosition(1))).toStrictEqual(Option.some(0))
+      yield* runPowerTick(stages)
+      yield* runPowerTick(stages)
+
+      expect(yield* levelAt(blockPosition(0))).toStrictEqual(Option.some(15))
+      expect(yield* levelAt(blockPosition(1))).toStrictEqual(Option.some(15))
+      expect(yield* levelAt(blockPosition(15))).toStrictEqual(Option.some(1))
+      expect(yield* levelAt(blockPosition(16))).toStrictEqual(Option.some(0))
+      expect(yield* levelAt(blockPosition(17))).toStrictEqual(Option.some(0))
+      expect(yield* levelAt(blockPosition(0, 0, 2))).toStrictEqual(Option.some(7))
+      expect(yield* levelAt(blockPosition(1, 0, 2))).toStrictEqual(Option.some(7))
+      expect(yield* levelAt(blockPosition(2, 0, 2))).toStrictEqual(Option.some(7))
+      expect(yield* levelAt(blockPosition(99))).toStrictEqual(Option.none())
+      expect(yield* observeSignalLevel(runtime, dimensionId('nether'), blockPosition(0))).toStrictEqual(Option.none())
+    })),
+  )
+
+  it.effect('reports the stronger half of a door for either half', () =>
+    runtimeProgram((runtime, stages) => Effect.gen(function* () {
+      const overworld = dimensionId('overworld')
+      const lower = blockPosition(1)
+      const upper = blockPosition(1, 1)
+      yield* runtime.syncSnapshot(snapshot('overworld', [
+        component(0, 'lever', { active: true }),
+        component(1, 'door', { otherHalf: upper }),
+        componentAt(upper, 'door', { otherHalf: lower }),
+      ]))
+      yield* runPowerTick(stages)
+
+      expect(yield* observeSignalLevel(runtime, overworld, lower)).toStrictEqual(Option.some(15))
+      expect(yield* observeSignalLevel(runtime, overworld, upper)).toStrictEqual(Option.some(15))
     })),
   )
 })

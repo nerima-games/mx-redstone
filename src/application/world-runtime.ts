@@ -22,6 +22,7 @@ import {
   emptyPowerMap,
   isLit,
   isPowered,
+  signalLevelAt,
 } from '../domain/power-graph.js'
 import {
   type ComparatorMode,
@@ -1767,6 +1768,41 @@ export const observeActuatorPower = (
     return Option.some(hopperPowered(component, circuit, nodeId))
   }
   return Option.some(isPowered(circuit.board, circuit.power, { context: circuit.powerReadContext, key: nodeId }))
+})
+
+/** A door reports the stronger of its two halves, matching `isPoweredEntry`. */
+const entrySignalLevel = (entry: SnapshotEntry, circuit: CircuitReadout): PowerLevel => {
+  const { component, dimension, nodeId } = entry
+  const levelAt = (key: PositionKey): PowerLevel =>
+    signalLevelAt(circuit.board, circuit.power, { context: circuit.powerReadContext, key })
+  if (!component.otherHalf) {
+    return levelAt(nodeId)
+  }
+  return Math.max(levelAt(nodeId), levelAt(redstoneNodeId(dimension, component.otherHalf)))
+}
+
+/**
+ * Reads the signal level (0-15) of the component at a position as of the last
+ * power tick, or `None` when the synced snapshot has no component there.
+ *
+ * Wire and sources report their own level, so a comparator, repeater, torch or
+ * observer reports its output. Every other component reports the level driving
+ * it, and either half of a door reports the stronger of the two.
+ */
+export const observeSignalLevel = (
+  runtime: RedstoneWorldRuntimeService,
+  dimension: DimensionId,
+  position: RedstonePosition,
+): Effect.Effect<Option.Option<PowerLevel>, RedstoneWorldRuntimeStateError> => Effect.gen(function* observeSignalLevelGenerator() {
+  const state = yield* redstoneWorldStateFor(runtime)
+  const dimensions = yield* Ref.get(state.dimensions)
+  const nodeId = redstoneNodeId(dimension, position)
+  const component = dimensions.get(dimension)?.get(nodeId)
+  if (!component) {
+    return Option.none()
+  }
+  const circuit = yield* circuitReadoutFor(state)
+  return Option.some(entrySignalLevel({ component, dimension, nodeId }, circuit))
 })
 
 const enableObservationRecorder = (
