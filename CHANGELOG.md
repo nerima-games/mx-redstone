@@ -1,5 +1,41 @@
 # @nerima-games/mx-redstone
 
+## 0.8.0
+
+### Minor Changes
+
+- Time a pressure plate the way vanilla does when the host reports who stands on it. A host sets the new optional snapshot fields `plate` (`'wooden'`, `'stone'`, `'light-weighted'` or `'heavy-weighted'`) and `occupants` (`living` and `other` entity counts, non-negative integers). An idle plate powers on the tick an occupant arrives. A powered plate then ignores arrivals and departures until its re-check, which comes every 10 redstone ticks (20 game ticks) for a wooden or stone plate and every 5 (10 game ticks) for a weighted plate. The re-check counts again: someone still there keeps the plate powered and a weighted plate takes the new strength, and nobody there releases it. A stone plate counts living entities only; the other kinds count every entity. A plate without `plate` keeps the `active` and `emits` the host declares, so existing snapshots are unaffected.
+  
+  Public type changes: no required member is added. `PressurePlateKind`, `PlateOccupants`, `OccupantCount`, `plateOccupantSignal`, `plateCheckTicks` and `PlateTimer` are new exports; `RedstoneComponentSnapshot` and `Component` gain the optional `plate` and `occupants`; `TimedCircuitState.plates`, `TimedCircuitWithBlockPower.plates` and `RedstoneCellTimers.plate` are new fields.
+
+- Let a comparator read a container through a block that conducts redstone, as vanilla does. When the block directly behind a comparator is not a container and the host's `RedstoneHostLookup.isRedstoneConductiveAt` says it conducts, `componentForBlock` and `redstoneSnapshotFromRealm` now read the container one block further back through `readContainerSlots`; `inputFrom` stays on the block directly behind. A host that does not supply `isRedstoneConductiveAt` sees no change. Vanilla reads through only when that block carries less than 15 power, and this snapshot step cannot know that, so a block carrying 15 is also read through.
+  
+  No public type changes.
+
+- Open and close both halves of a door when either half is powered, as vanilla does. When a host passes a door's packed state, `componentForBlock` now sets the new optional snapshot field `otherHalf` (the cell above a lower half or below an upper half), and the runtime emits the same `powered` transition for both halves when power reaches either one. A door without packed state, or whose `otherHalf` cell is not in the snapshot, follows its own power as before.
+  
+  Public type changes: `RedstoneComponentSnapshot` gains the optional `otherHalf`. No required member is added.
+
+- Delay a dispenser's and a dropper's `RedstoneTriggerEvent` by two redstone ticks (four game ticks) after the rising edge that powers it, as vanilla does. The event is emitted even if power is lost before it is due, and its `facing` is read from the snapshot of the tick it fires in. Note-block triggers are still emitted in the tick power arrives. Hosts therefore see `dispenser` and `dropper` trigger events two redstone ticks later than before, and a host that syncs a snapshot without the block in between sees none.
+
+- Expose a read-only query for hopper and dispenser power conditions.
+
+- Delay a lit redstone lamp's switch-off by two redstone ticks (four game ticks) after it loses power, as vanilla does. The `lit: true` transition is still emitted in the tick power arrives, and a lamp that is removed from the snapshot is still reported unlit at once. Hosts see the `lit: false` `LampTransition` two redstone ticks later than before, and see none if the lamp is powered again when the delay expires.
+
+- Extend short repeater input pulses to the configured delay.
+
+- Expose `observeSignalLevel(runtime, dimension, position)`, a read-only query for the signal level (0-15) of the redstone component at a position. Wire and sources report their own level, so a comparator reports its output; every other component reports the level driving it.
+
+- Keep a target block powered after a projectile hit, as vanilla does. A host reports a hit with the new `RedstoneWorldRuntimeService.hitTarget(dimension, position, hit)`. `TargetHit` gains an optional `projectile` (`TargetProjectile`: `'arrow'`, `'trident'` or `'other'`) that the host chooses; a hit without it counts as `'other'`, so existing `targetSignal` callers are unaffected. A hit holds the target for 10 redstone ticks (20 game ticks) for an arrow or trident and 4 redstone ticks (8 game ticks) otherwise, at the signal strength of the first hit. A hit while the target is still held changes neither the strength nor the release, as in vanilla's `TargetBlock`. A target that nothing has hit keeps the `active` and `emits` the host declares.
+  
+  Public type changes: `hitTarget` is a new required member of `RedstoneWorldRuntimeService`, so a hand-written implementation of that service must add it; `targetHoldTicks`, `TargetProjectile` and `TargetTimer` are new exports; `TimedCircuitState.targets`, `TimedCircuitWithBlockPower.targets`, `RedstoneCellTimers.target` and `RedstoneWorldState.pendingTargetHits` are new fields.
+
+- Attempt to relight burned-out torches after 80 redstone ticks.
+
+### Patch Changes
+
+- Update vulnerable Vite and semver dependencies.
+
 ## 0.7.1
 
 ### Patch Changes
