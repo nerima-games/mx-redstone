@@ -111,6 +111,7 @@ plan、merge、commit が失敗または中断した場合、古い fragment を
 10で、パルス中の再入力は残り時間を設定値へ戻す。リピーターの `delayTicks` は1–4に丸められ、
 入力のONとOFFの双方へ同じtick遅延を適用する。
 感圧板は snapshot の `plate`（`'wooden'` / `'stone'` / `'light-weighted'` / `'heavy-weighted'`）と `occupants`（`living` と `other` の数）で乗っているものを渡す。`plate` を渡した板は、乗った tick に通電し、通電中は 10 redstone tick（重量板は 5）ごとにだけ数え直し、数え直しで誰もいなければ止まる。石の板は生きている entity だけ、木と重量板は全部の entity を数える（DN-RS-20）。`plate` を渡さない板は、これまでどおり `active` と `emits` を host が宣言する。
+リピーター・コンパレータ・トーチの出力は前の tick で決まるので、board だけからは分からない。保存した世界を開く host は、`observeSignalLevel` で読んだ保存時の強さ（0〜15）を `emits` で渡す。runtime は、その部品が初めて現れた snapshot でだけ `emits` を読み、保存した時点の続きから動かす。同じ snapshot で現れたディスペンサー・ドロッパー・音符ブロックは、戻した電力で給電されていても動かない。`triggered` を渡せば、その値に従う。`emits` を渡さない部品は、これまでどおり消えた状態から始まる（[DN-RS-22](./design-notes.md#dn-rs-22-保存した出力から回路を続ける)）。
 ターゲットは `hitTarget(dimension, position, hit)` で命中を次tickへ予約する。`hit.projectile` は host が決める区分（`'arrow'`、`'trident'`、`'other'`）で、省略時は `'other'` である。保持は矢とトライデントが10 redstone tick、それ以外が4 redstone tickで、保持中の命中は信号の強さも解除の時刻も変えない（vanilla の `TargetBlock` と同じ）。
 
 ## 5. `index.ts` の全エクスポート

@@ -42,8 +42,10 @@ import {
 } from '../domain/piston.js'
 import type { PlateOccupants, PressurePlateKind } from '../domain/pressure-plate.js'
 import {
+  RESTORED_OUTPUT_KINDS,
   type TimedCircuitState,
   emptyTimedCircuitState,
+  restoreTimedOutputs,
 } from '../domain/power-timing.js'
 import type { BlockRef } from '../domain/block-ref.js'
 import type { PositionKey } from '../domain/position-key.js'
@@ -78,6 +80,11 @@ export type RedstoneComponentSnapshot = {
   readonly enabled?: boolean
   readonly triggered?: boolean
   readonly observedBlock?: BlockRef
+  /**
+   * A source: how strong it is while `active`; omitted means full power.
+   * A repeater, comparator or torch: the output it had when the world was saved, 0 for off. It is
+   * read only in the first snapshot that contains the component; omitted means it starts off.
+   */
   readonly emits?: PowerLevel
   readonly delayTicks?: NonNegativeTickCount
   readonly pulseTicks?: NonNegativeTickCount
@@ -1213,15 +1220,62 @@ const nextSnapshotStateFor = (
   }
 })
 
+const TRIGGERED_KINDS = new Set<ComponentKind>(['dispenser', 'dropper', 'note-block'])
+
+const hasSavedOutput = (component: RedstoneComponentSnapshot): boolean =>
+  RESTORED_OUTPUT_KINDS.has(component.kind) && typeof component.emits !== 'undefined'
+
+/**
+ * The power each arrived dispenser, dropper and note block already had in the restored tick, so that
+ * being powered still is not a rising edge. A host that passes `triggered` has said so itself.
+ */
+const restoredTriggerPower = (
+  circuit: CircuitReadout,
+  arrived: ReadonlyArray<SnapshotEntry>,
+): ReadonlyArray<readonly [PositionKey, boolean]> =>
+  arrived
+    .filter(({ component }) => TRIGGERED_KINDS.has(component.kind) && typeof component.triggered === 'undefined')
+    .map(({ nodeId }) => [
+      nodeId,
+      isPowered(circuit.board, circuit.power, { context: circuit.powerReadContext, key: nodeId }),
+    ])
+
+/** Continues the circuits that arrived with saved outputs. Later snapshots do not read `emits` again. */
+const restoreArrivedOutputs = (
+  state: RedstoneWorldState,
+  previous: ReadonlyMap<DimensionId, DimensionSnapshot>,
+  next: ReadonlyMap<DimensionId, DimensionSnapshot>,
+): Effect.Effect<void> =>
+  Effect.gen(function* restoreArrivedOutputsGenerator() {
+    const entries = flattenSnapshotEntries(next)
+      .filter(({ dimension, nodeId }) => previous.get(dimension)?.has(nodeId) !== true)
+    if (!entries.some(({ component }) => hasSavedOutput(component))) {
+      return
+    }
+    const { context } = yield* redstonePowerTickContextFor(state, EMPTY_BLOCK_POWER_MAP)
+    const restored = restoreTimedOutputs({
+      arrived: new Set(entries.map(({ nodeId }) => nodeId)),
+      board: yield* Ref.get(state.board),
+      context,
+      previous: yield* Ref.get(state.timedCircuit),
+    })
+    yield* Ref.set(state.timedCircuit, restored.timedCircuit)
+    yield* Ref.set(state.power, restored.timedCircuit.power)
+    yield* Ref.set(state.blockPower, restored.blockPower)
+    const triggerPower = restoredTriggerPower(yield* circuitReadoutFor(state), entries)
+    yield* Ref.update(state.observedTriggerPower, (observed) => new Map([...observed, ...triggerPower]))
+  })
+
 const installSnapshotState = (state: RedstoneWorldState, next: NextSnapshotState): Effect.Effect<void> =>
   Effect.gen(function* installSnapshotStateGenerator() {
-    yield* Ref.set(state.dimensions, next.dimensions)
+    const previous = yield* Ref.getAndSet(state.dimensions, next.dimensions)
     yield* Ref.set(state.conductivityLookups, next.conductivityLookups)
     yield* Ref.set(state.board, circuitBoardFromSnapshots(next.dimensions))
     redstonePowerTickContextFactories.set(
       state,
       makeRedstonePowerTickContextFactory(state, next.dimensions, next.conductivityLookups),
     )
+    yield* restoreArrivedOutputs(state, previous, next.dimensions)
   })
 
 export const syncRedstoneSnapshot = (
@@ -1453,7 +1507,6 @@ export const collectPistonTransitions = (state: RedstoneWorldState): Effect.Effe
     }
   })
 
-const TRIGGERED_KINDS = new Set<ComponentKind>(['dispenser', 'dropper', 'note-block'])
 const POWERED_KINDS = new Set<ComponentKind>(['powered-rail', 'door', 'trapdoor'])
 
 const isTriggeredComponentKind = (kind: ComponentKind): kind is TriggeredComponentKind =>
