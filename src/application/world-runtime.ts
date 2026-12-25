@@ -1220,8 +1220,25 @@ const nextSnapshotStateFor = (
   }
 })
 
+const TRIGGERED_KINDS = new Set<ComponentKind>(['dispenser', 'dropper', 'note-block'])
+
 const hasSavedOutput = (component: RedstoneComponentSnapshot): boolean =>
   RESTORED_OUTPUT_KINDS.has(component.kind) && typeof component.emits !== 'undefined'
+
+/**
+ * The power each arrived dispenser, dropper and note block already had in the restored tick, so that
+ * being powered still is not a rising edge. A host that passes `triggered` has said so itself.
+ */
+const restoredTriggerPower = (
+  circuit: CircuitReadout,
+  arrived: ReadonlyArray<SnapshotEntry>,
+): ReadonlyArray<readonly [PositionKey, boolean]> =>
+  arrived
+    .filter(({ component }) => TRIGGERED_KINDS.has(component.kind) && typeof component.triggered === 'undefined')
+    .map(({ nodeId }) => [
+      nodeId,
+      isPowered(circuit.board, circuit.power, { context: circuit.powerReadContext, key: nodeId }),
+    ])
 
 /** Continues the circuits that arrived with saved outputs. Later snapshots do not read `emits` again. */
 const restoreArrivedOutputs = (
@@ -1245,6 +1262,8 @@ const restoreArrivedOutputs = (
     yield* Ref.set(state.timedCircuit, restored.timedCircuit)
     yield* Ref.set(state.power, restored.timedCircuit.power)
     yield* Ref.set(state.blockPower, restored.blockPower)
+    const triggerPower = restoredTriggerPower(yield* circuitReadoutFor(state), entries)
+    yield* Ref.update(state.observedTriggerPower, (observed) => new Map([...observed, ...triggerPower]))
   })
 
 const installSnapshotState = (state: RedstoneWorldState, next: NextSnapshotState): Effect.Effect<void> =>
@@ -1488,7 +1507,6 @@ export const collectPistonTransitions = (state: RedstoneWorldState): Effect.Effe
     }
   })
 
-const TRIGGERED_KINDS = new Set<ComponentKind>(['dispenser', 'dropper', 'note-block'])
 const POWERED_KINDS = new Set<ComponentKind>(['powered-rail', 'door', 'trapdoor'])
 
 const isTriggeredComponentKind = (kind: ComponentKind): kind is TriggeredComponentKind =>

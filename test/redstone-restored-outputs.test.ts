@@ -62,6 +62,9 @@ const tick = ({ runtime, stages }: Runtime, count = 1) => Effect.gen(function* (
   return transitions.map(({ position, powered }) => ({ powered, x: position.x, z: position.z }))
 }).pipe(Effect.provide(FrameServicesLayer), Effect.orDie)
 
+const triggersOf = ({ runtime }: Runtime) =>
+  Effect.map(runtime.drainTriggerEvents, (events) => events.map(({ kind, position }) => ({ kind, x: position.x, z: position.z })))
+
 /** What a host has after loading a world: the saved outputs, and doors as the save left them. */
 const loaded = (saved: Runtime, components: Parts) => Effect.forEach(components, (component) =>
   Effect.map(levelAt(saved, component.position), (level): RedstoneComponentSnapshot => {
@@ -119,6 +122,47 @@ describe('outputs a host saved', () => {
     const saved = yield* played([circuit(true, false), circuit(true, true), circuit(false, true)])
     expect(yield* levelAt(saved, at(2))).toBe(15)
     yield* expectToContinue(saved, circuit(false, true))
+  }))
+
+  it.effect.each(['dispenser', 'dropper', 'note-block'] as const)('does not set off a %s they were already powering', (kind) => Effect.gen(function* () {
+    const locker: RedstoneComponentSnapshot = { ...repeater(2), inputFrom: at(2, 2), outputTo: at(2), position: at(2, 1) }
+    const circuit = (input: boolean, lock: boolean): Parts =>
+      [lever(input, 1), repeater(2, 1, [at(2, 1)]), { kind, position: at(3) }, locker, lever(lock, 2, 2)]
+    const saved = yield* played([circuit(true, false), circuit(true, true), circuit(false, true)])
+    expect(yield* levelAt(saved, at(2))).toBe(15)
+    expect(yield* triggersOf(saved)).toStrictEqual([{ kind, x: 3, z: 0 }])
+
+    const restored = yield* freshRuntime
+    yield* sync(restored, yield* loaded(saved, circuit(false, true)))
+    yield* tick(restored, 12)
+    expect(yield* triggersOf(restored)).toStrictEqual([])
+
+    yield* sync(restored, circuit(false, false))
+    yield* tick(restored, 4)
+    yield* sync(restored, circuit(true, false))
+    yield* tick(restored, 4)
+    expect(yield* triggersOf(restored)).toStrictEqual([{ kind, x: 3, z: 0 }])
+  }))
+
+  it.effect('set off a dispenser that was off when its circuit comes on', () => Effect.gen(function* () {
+    const circuit = (input: boolean): Parts => [lever(input, 0), repeater(1), { kind: 'dispenser', position: at(2) }]
+    const saved = yield* played([circuit(false)])
+    const restored = yield* freshRuntime
+    yield* sync(restored, yield* loaded(saved, circuit(false)))
+    yield* tick(restored, 4)
+    expect(yield* triggersOf(restored)).toStrictEqual([])
+    yield* sync(restored, circuit(true))
+    yield* tick(restored, 4)
+    expect(yield* triggersOf(restored)).toStrictEqual([{ kind: 'dispenser', x: 2, z: 0 }])
+  }))
+
+  it.effect('leave the host to say that a powered dispenser has not acted yet', () => Effect.gen(function* () {
+    const circuit: Parts = [lever(true, 0), repeater(1), { kind: 'dispenser', position: at(2), triggered: false }]
+    const saved = yield* played([circuit])
+    const restored = yield* freshRuntime
+    yield* sync(restored, yield* loaded(saved, circuit))
+    yield* tick(restored, 4)
+    expect(yield* triggersOf(restored)).toStrictEqual([{ kind: 'dispenser', x: 2, z: 0 }])
   }))
 
   it.effect('keeps a locked repeater off after its input came on', () => Effect.gen(function* () {
