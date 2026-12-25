@@ -6,7 +6,9 @@ import {
   type PowerProvenanceCandidate,
   type PowerTickBlockLevels,
   type PowerTickContext,
+  type PowerTickState,
   type PowerTickWithProvenance,
+  SOURCE_KINDS,
   componentEntriesForKinds,
   emptyPowerMap,
   powerAt,
@@ -671,3 +673,72 @@ export const advanceTimedCircuit = (
   previous: TimedCircuitState,
   pressedButtons: ReadonlySet<PositionKey> = new Set(),
 ): TimedCircuitState => advanceTimedCircuitWithInputs(board, previous, { pressedButtons })
+
+/** The kinds whose output depends on earlier ticks, so a board alone cannot say what it is. */
+export const RESTORED_OUTPUT_KINDS: ReadonlySet<Component['kind']> = new Set(['comparator', 'repeater', 'torch'])
+
+type TimedOutputRestoreInput = {
+  readonly board: CircuitBoard
+  readonly previous: TimedCircuitState
+  /** The components the previous state has never seen. */
+  readonly arrived: ReadonlySet<PositionKey>
+  readonly context: PowerTickContext
+}
+
+const componentHeldAt = (component: Component, level: PowerLevel): Component => {
+  const active = level > NO_POWER_LEVEL
+  if (component.kind === 'comparator' || component.kind === 'repeater') {
+    return { active, emits: level, kind: 'repeater', ...outputToFields(component.outputTo) }
+  }
+  return { ...component, active, emits: level }
+}
+
+/** Every source at its last level. An arrived lever or plate keeps the state the world declares. */
+const lastSources = (input: TimedOutputRestoreInput): ReadonlyMap<PositionKey, Component> => {
+  const { arrived, board, previous } = input
+  const sources = new Map<PositionKey, Component>()
+  for (const [key, component] of componentEntriesForKinds(board, SOURCE_KINDS)) {
+    if (arrived.has(key)) {
+      if (RESTORED_OUTPUT_KINDS.has(component.kind)) {
+        sources.set(key, componentHeldAt(component, component.emits ?? NO_POWER_LEVEL))
+      }
+    } else {
+      sources.set(key, componentHeldAt(component, powerAt(previous.power, key)))
+    }
+  }
+  return sources
+}
+
+const timersWithSavedOutputs = (
+  { arrived, board, previous }: TimedOutputRestoreInput,
+): Pick<TimedCircuitWithBlockPower, 'repeaters' | 'torches'> => {
+  const repeaters = new Map(previous.repeaters)
+  const torches = new Map(previous.torches)
+  for (const [key, component] of componentEntriesForKinds(board, RESTORED_OUTPUT_KINDS)) {
+    if (arrived.has(key) && typeof component.emits !== 'undefined') {
+      const output = component.emits > NO_POWER_LEVEL
+      if (component.kind === 'repeater') {
+        repeaters.set(key, { output, remainingTicks: NO_TICKS })
+      } else if (component.kind === 'torch') {
+        torches.set(key, { burnedOut: false, output, recentOffTicks: [] })
+      }
+    }
+  }
+  return { repeaters, torches }
+}
+
+/**
+ * The state one tick before `board` runs, for a board some of whose components arrive with the
+ * output they had when the world was saved (`emits`).
+ *
+ * Seeding the outputs alone is not enough: a repeater reads the power its input had on the
+ * previous tick, so it would switch off again after its delay. The saved outputs are therefore
+ * propagated once, and the result stands in for the previous tick's power.
+ */
+export const restoreTimedOutputs = (
+  input: TimedOutputRestoreInput,
+): { readonly blockPower: PowerTickState['blockPower']; readonly timedCircuit: TimedCircuitState } => {
+  const { board, context, previous } = input
+  const { blockPower, power } = propagateTickState(board, emptyPowerMap, { context, overrides: lastSources(input) })
+  return { blockPower, timedCircuit: { ...previous, ...timersWithSavedOutputs(input), power } }
+}

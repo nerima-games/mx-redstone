@@ -179,9 +179,9 @@ export type Component = {
    * right shape — the field is read for every source uniformly, so there is no
    * component for which setting it silently does nothing.
    *
-   * Not used by a comparator. A comparator's level is derived from the board
-   * every tick (see `sourcesOf`), so writing it down would be storing a cached
-   * value beside the thing it is cached from.
+   * Not used by a comparator, a repeater or a torch while the circuit runs: each
+   * derives its level from the previous tick. `restoreTimedOutputs` reads it once,
+   * as the level such a component had when its circuit was saved.
    */
   readonly emits?: PowerLevel
   /**
@@ -353,7 +353,7 @@ const EXTERNAL_SOURCE_KINDS: ReadonlySet<ComponentKind> = new Set<ComponentKind>
   'target',
 ])
 
-const SOURCE_KINDS: ReadonlySet<ComponentKind> = new Set<ComponentKind>([
+export const SOURCE_KINDS: ReadonlySet<ComponentKind> = new Set<ComponentKind>([
   ...EXTERNAL_SOURCE_KINDS,
   'torch',
   'repeater',
